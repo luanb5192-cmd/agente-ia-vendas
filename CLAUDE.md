@@ -116,14 +116,54 @@ Mostre ao usuário apenas: "✅ Criei os arquivos com as configurações do seu 
 
 **Execute:** `python3 setup/test_agent.py`
 
-Se passar:
+Se passar, pergunte ao usuário de forma conversacional:
+
+> "Ótimo! Seu agente está pronto. Agora preciso escolher como ele vai receber as mensagens:
+>
+> **A) Webhook** ⚡ (recomendado) — resposta instantânea, zero polling
+> **B) Watcher** 🔄 (legado) — poll a cada 3s, mais compatível
+>
+> Qual prefere?"
+
+### Opção A — Webhook (recomendado)
+
+1. Configure o webhook na Evolution API: `python3 setup/configure_webhook.py`
+2. Inicie o servidor webhook: `python3 ~/meu-agente/webhook.py &`
+3. Confirme que está rodando: verifique o log em `~/meu-agente/webhook.log`
+4. Configure auto-start — detecte o SO e mostre a instrução correta:
+   Execute: `python3 -c "import sys; print(sys.platform)"`
+   - **Se `darwin` (macOS):**
+     ```bash
+     cp templates/whatsapp/launchagent_template.plist ~/Library/LaunchAgents/com.meuagente.watcher.plist
+     launchctl load ~/Library/LaunchAgents/com.meuagente.watcher.plist
+     ```
+   - **Se `linux` (Linux/VPS):**
+     ```bash
+     sudo cp ~/meu-agente/agente-vendas.service /etc/systemd/system/
+     sudo systemctl daemon-reload
+     sudo systemctl enable agente-vendas
+     sudo systemctl start agente-vendas
+     sudo systemctl status agente-vendas
+     ```
+
+### Opção B — Watcher (legado)
+
 1. Inicie o watcher: `python3 ~/meu-agente/watcher.py &`
 2. Confirme que está rodando
-3. Configure auto-start no macOS:
-   ```bash
-   cp templates/whatsapp/launchagent_template.plist ~/Library/LaunchAgents/com.meuagente.watcher.plist
-   launchctl load ~/Library/LaunchAgents/com.meuagente.watcher.plist
-   ```
+3. Configure auto-start — detecte o SO e mostre a instrução correta:
+   Execute: `python3 -c "import sys; print(sys.platform)"`
+   - **Se `darwin` (macOS):**
+     ```bash
+     cp templates/whatsapp/launchagent_template.plist ~/Library/LaunchAgents/com.meuagente.watcher.plist
+     launchctl load ~/Library/LaunchAgents/com.meuagente.watcher.plist
+     ```
+   - **Se `linux` (Linux/VPS):**
+     ```bash
+     sudo cp ~/meu-agente/agente-vendas.service /etc/systemd/system/
+     sudo systemctl daemon-reload
+     sudo systemctl enable agente-vendas
+     sudo systemctl start agente-vendas
+     ```
 
 ---
 
@@ -146,6 +186,20 @@ https://wa.me/{numero}?text={trigger_codificada}
 
 Compartilhe esse link nos seus stories, anúncios e posts.
 Quando alguém clicar, o agente responde automaticamente.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━
+📦 Comandos opcionais:
+
+📊 Ver dashboard de leads:
+   python3 ~/meu-agente/dashboard.py
+   → Abrir http://localhost:8182
+
+📥 Exportar leads para CSV:
+   python3 ~/meu-agente/export.py
+
+📬 Enviar follow-up 24h (leads sem resposta):
+   python3 ~/meu-agente/followup.py
+━━━━━━━━━━━━━━━━━━━━━━━━━
 
 Precisa de algum ajuste no produto ou no comportamento do agente?
 ```

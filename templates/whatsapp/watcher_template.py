@@ -100,6 +100,28 @@ def send_whatsapp(phone: str, message: str) -> bool:
     return success
 
 
+# ── Health check / reconexão ──────────────────────────────────────────────────
+
+def check_whatsapp_connection() -> bool:
+    """Verifica se WhatsApp está conectado (estado 'open')."""
+    result = evolution_request(f"/instance/connectionState/{INSTANCE_NAME}")
+    state = result.get("instance", {}).get("state", "") or result.get("state", "")
+    return state == "open"
+
+
+def reconnect_whatsapp() -> bool:
+    """Tenta reconectar WhatsApp. Retorna True se estado voltar a 'open' em até 30s."""
+    logger.info("Tentando reconectar WhatsApp...")
+    evolution_request(f"/instance/connect/{INSTANCE_NAME}")
+    for _ in range(30):
+        time.sleep(1)
+        if check_whatsapp_connection():
+            logger.info("✅ WhatsApp reconectado!")
+            return True
+    logger.warning("⚠️ Reconexão não confirmada em 30s — pode ser necessário novo QR Code")
+    return False
+
+
 # ── Extração de mensagens ─────────────────────────────────────────────────────
 
 def extract_message_data(msg) -> dict:
@@ -172,9 +194,30 @@ def save_state(state: dict):
 def watch():
     logger.info("🔍 Watcher iniciado")
     state = load_state()
+    iteration_count = 0
+    consecutive_failures = 0
 
     while True:
         try:
+            iteration_count += 1
+
+            # Health check a cada 100 iterações (~5 minutos com poll de 3s)
+            if iteration_count % 100 == 0:
+                if not check_whatsapp_connection():
+                    logger.warning("⚠️ WhatsApp desconectado! Tentando reconectar...")
+                    if reconnect_whatsapp():
+                        consecutive_failures = 0
+                    else:
+                        consecutive_failures += 1
+                        if consecutive_failures >= 3:
+                            logger.critical(
+                                "[CRÍTICO] WhatsApp desconectado após 3 tentativas — requer intervenção manual"
+                            )
+                            consecutive_failures = 0
+                            time.sleep(600)  # 10 minutos
+                else:
+                    consecutive_failures = 0
+
             messages = fetch_messages(count=20)
 
             for msg in messages:

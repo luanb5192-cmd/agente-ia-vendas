@@ -64,6 +64,16 @@ def init_db():
         )
     """)
 
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_messages_lead ON messages(lead_id, ts)
+    """)
+
+    # Migração idempotente: adiciona checkout_sent_at se não existir
+    try:
+        cursor.execute("ALTER TABLE leads ADD COLUMN checkout_sent_at TEXT")
+    except Exception:
+        pass  # Coluna já existe
+
     conn.commit()
     conn.close()
 
@@ -182,13 +192,14 @@ def add_message(lead_id: str, role: str, content: str):
 
 
 def mark_checkout_sent(lead_id: str):
-    """Marca que checkout foi enviado para o lead."""
+    """Marca que checkout foi enviado, gravando timestamp para follow-up 24h."""
     conn = _db()
     cursor = conn.cursor()
+    now = datetime.now().isoformat()
 
     cursor.execute(
-        "UPDATE leads SET sent_checkout = 1, updated_at = ? WHERE id = ?",
-        (datetime.now().isoformat(), lead_id)
+        "UPDATE leads SET sent_checkout = 1, checkout_sent_at = ?, updated_at = ? WHERE id = ?",
+        (now, now, lead_id)
     )
     conn.commit()
     conn.close()

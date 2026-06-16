@@ -23,7 +23,7 @@ from datetime import datetime
 
 # Carregar templates compartilhados
 sys.path.insert(0, str(Path(__file__).parent.parent / "shared"))
-from agent_core_template import call_ai, is_purchase_intent, format_checkout_message, SYSTEM_PROMPT, CHECKOUT_LINK
+from agent_core_template import call_ai, is_purchase_intent, format_checkout_message, classify_purchase_intent, check_rate_limit, OWNER_PHONE, SYSTEM_PROMPT, CHECKOUT_LINK
 from sessions_template import init_db, load_session, save_session, create_lead, add_message, mark_checkout_sent
 
 # Configurações de trigger ({{placeholders}} preenchidos durante setup)
@@ -83,18 +83,35 @@ def handle_message(phone: str, sender_name: str, text: str) -> str:
     messages.append(user_message)
     add_message(lead_id, "user", text)
 
-    # 5. Chamar IA
+    # 5. Verificar rate limit antes de chamar IA
+    if not check_rate_limit(phone):
+        return None
+
+    # 6. Chamar IA
     response = call_ai(messages)
 
-    # 6. Adicionar resposta do agente
+    # Se IA indisponível, não enviar nada ao lead
+    if response is None:
+        return None
+
+    # 7. Adicionar resposta do agente
     messages.append({"role": "assistant", "content": response})
     add_message(lead_id, "assistant", response)
 
-    # 7. Salvar sessão
+    # 8. Salvar sessão
     save_session(lead_id, messages)
 
-    # 8. Verificar intenção de compra
-    if is_purchase_intent(text, messages) and len(messages) >= 4:
+    # 9. Verificar intenção de compra via IA (com fallback para keywords)
+    intent_result = classify_purchase_intent(messages)
+    if intent_result["intent"] == "buy" and intent_result["confidence"] >= 0.7 and len(messages) >= 8:
+        # Alerta para dono antes do checkout (falha silenciosa — não bloqueia lead)
+        if OWNER_PHONE and OWNER_PHONE != "{{OWNER_PHONE}}":
+            try:
+                # Import lazy: evita circular (agent ← watcher ← agent)
+                from watcher import send_whatsapp as _send_wa
+                _send_wa(OWNER_PHONE, f"🔥 Lead quente: {phone} ({sender_name}) está pronto para comprar!")
+            except Exception as e:
+                print(f"[AVISO] Falha no alerta para dono: {e}")
         response += f"\n\n{format_checkout_message()}"
         mark_checkout_sent(lead_id)
 
